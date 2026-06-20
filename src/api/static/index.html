@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Knowledge-RAG</title>
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #1c2128;
+            --bg-hover: #1f2937;
+            --bg-elevated: #21262d;
+            --border: #30363d;
+            --border-light: #21262d;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --text-muted: #484f58;
+            --accent: #58a6ff;
+            --accent-dim: #1f6feb;
+            --success: #3fb950;
+            --error: #f85149;
+            --warning: #d29922;
+            --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+            --radius: 8px;
+            --radius-lg: 12px;
+            --transition: 0.15s ease;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ============ Layout ============ */
+        .app {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* ============ Sidebar ============ */
+        .sidebar {
+            width: 280px;
+            min-width: 280px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            transition: margin-left var(--transition);
+            overflow: hidden;
+        }
+
+        .sidebar.collapsed {
+            margin-left: -280px;
+        }
+
+        .sidebar-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .sidebar-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+        }
+
+        .sidebar-section {
+            margin-bottom: 20px;
+        }
+
+        .sidebar-section-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            padding: 4px 8px;
+            margin-bottom: 6px;
+        }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: default;
+            font-size: 13px;
+            color: var(--text-secondary);
+            transition: background var(--transition);
+        }
+
+        .file-item:hover {
+            background: var(--bg-hover);
+        }
+
+        .file-name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-right: 8px;
+        }
+
+        .file-delete {
+            opacity: 0;
+            cursor: pointer;
+            color: var(--text-muted);
+            font-size: 16px;
+            transition: all var(--transition);
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+
+        .file-item:hover .file-delete {
+            opacity: 1;
+        }
+
+        .file-delete:hover {
+            color: var(--error);
+            background: rgba(248, 81, 73, 0.1);
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            padding: 0 8px;
+        }
+
+        .stat-card {
+            background: var(--bg-tertiary);
+            border-radius: 6px;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--accent);
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        /* ============ Main Area ============ */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        /* ============ Header ============ */
+        .header {
+            height: 52px;
+            min-height: 52px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            gap: 12px;
+        }
+
+        .toggle-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 18px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: all var(--transition);
+        }
+
+        .toggle-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .header-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .header-badge {
+            font-size: 11px;
+            background: var(--accent-dim);
+            color: var(--accent);
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 500;
+        }
+
+        .header-actions {
+            margin-left: auto;
+            display: flex;
+            gap: 4px;
+        }
+
+        .header-btn {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 12px;
+            padding: 5px 10px;
+            border-radius: 6px;
+            transition: all var(--transition);
+        }
+
+        .header-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+            border-color: var(--text-muted);
+        }
+
+        /* ============ Chat Area ============ */
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 24px;
+            scroll-behavior: smooth;
+        }
+
+        .welcome {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            gap: 16px;
+            color: var(--text-muted);
+        }
+
+        .welcome-icon {
+            font-size: 48px;
+            opacity: 0.3;
+        }
+
+        .welcome-text {
+            font-size: 15px;
+            color: var(--text-secondary);
+        }
+
+        .welcome-hint {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        /* ============ Messages ============ */
+        .message {
+            margin-bottom: 20px;
+            animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message-user {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .message-user .message-bubble {
+            background: var(--accent-dim);
+            color: var(--text-primary);
+            border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);
+            max-width: 70%;
+            padding: 10px 14px;
+            font-size: 14px;
+            line-height: 1.6;
+            word-break: break-word;
+        }
+
+        .message-assistant {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+        }
+
+        .message-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        .message-content {
+            font-size: 14px;
+            line-height: 1.7;
+            color: var(--text-primary);
+        }
+
+        .message-content h1 { font-size: 1.4em; margin: 16px 0 8px; font-weight: 600; }
+        .message-content h2 { font-size: 1.2em; margin: 14px 0 6px; font-weight: 600; }
+        .message-content h3 { font-size: 1.1em; margin: 12px 0 4px; font-weight: 600; }
+        .message-content p { margin: 6px 0; }
+        .message-content ul, .message-content ol { padding-left: 20px; margin: 6px 0; }
+        .message-content li { margin: 3px 0; }
+        .message-content strong { font-weight: 600; color: var(--text-primary); }
+        .message-content em { font-style: italic; }
+        .message-content a { color: var(--accent); text-decoration: none; }
+        .message-content a:hover { text-decoration: underline; }
+
+        .message-content code {
+            background: var(--bg-elevated);
+            padding: 1px 5px;
+            border-radius: 3px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            color: var(--accent);
+        }
+
+        .message-content pre {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            margin: 8px 0;
+            overflow-x: auto;
+            position: relative;
+        }
+
+        .message-content pre code {
+            background: none;
+            padding: 0;
+            color: var(--text-primary);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .message-content table {
+            border-collapse: collapse;
+            margin: 8px 0;
+            width: 100%;
+            font-size: 13px;
+        }
+
+        .message-content th, .message-content td {
+            border: 1px solid var(--border);
+            padding: 6px 10px;
+            text-align: left;
+        }
+
+        .message-content th {
+            background: var(--bg-elevated);
+            font-weight: 600;
+        }
+
+        .message-content blockquote {
+            border-left: 3px solid var(--accent-dim);
+            padding: 4px 12px;
+            margin: 8px 0;
+            color: var(--text-secondary);
+            background: var(--bg-tertiary);
+            border-radius: 0 6px 6px 0;
+        }
+
+        .message-content hr {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 12px 0;
+        }
+
+        /* ============ Tool Call Cards ============ */
+        .tool-card {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin: 8px 0;
+            overflow: hidden;
+        }
+
+        .tool-card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background var(--transition);
+        }
+
+        .tool-card-header:hover {
+            background: var(--bg-hover);
+        }
+
+        .tool-icon {
+            font-size: 14px;
+        }
+
+        .tool-icon.pending { color: var(--warning); }
+        .tool-icon.success { color: var(--success); }
+        .tool-icon.error { color: var(--error); }
+
+        .tool-name {
+            font-size: 13px;
+            font-weight: 600;
+            font-family: var(--font-mono);
+            color: var(--accent);
+        }
+
+        .tool-elapsed {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-left: auto;
+        }
+
+        .tool-toggle {
+            color: var(--text-muted);
+            font-size: 12px;
+            transition: transform var(--transition);
+        }
+
+        .tool-toggle.expanded {
+            transform: rotate(90deg);
+        }
+
+        .tool-card-body {
+            display: none;
+            padding: 8px 12px;
+            border-top: 1px solid var(--border);
+            font-size: 12px;
+            font-family: var(--font-mono);
+            color: var(--text-secondary);
+            line-height: 1.5;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .tool-card-body.expanded {
+            display: block;
+        }
+
+        .tool-params-label, .tool-result-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+            letter-spacing: 0.5px;
+        }
+
+        .tool-params {
+            margin-bottom: 8px;
+            color: var(--accent);
+        }
+
+        .tool-result {
+            color: var(--text-secondary);
+        }
+
+        .tool-result.error {
+            color: var(--error);
+        }
+
+        /* ============ Source Refs ============ */
+        .source-refs {
+            margin-top: 12px;
+            padding: 10px 12px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .source-refs-title {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+
+        .source-ref {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 0;
+            color: var(--text-secondary);
+        }
+
+        .source-ref-icon {
+            color: var(--accent);
+            font-size: 12px;
+        }
+
+        .source-ref-score {
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            margin-left: auto;
+        }
+
+        /* ============ Typing Indicator ============ */
+        .typing {
+            display: flex;
+            gap: 4px;
+            padding: 8px 0;
+        }
+
+        .typing-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--text-muted);
+            border-radius: 50%;
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { opacity: 0.3; transform: scale(1); }
+            30% { opacity: 1; transform: scale(1.2); }
+        }
+
+        /* ============ Input Area ============ */
+        .input-area {
+            padding: 12px 24px 16px;
+            background: var(--bg-primary);
+            border-top: 1px solid var(--border);
+        }
+
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 8px 12px;
+            transition: border-color var(--transition);
+        }
+
+        .input-wrapper:focus-within {
+            border-color: var(--accent-dim);
+        }
+
+        .input-field {
+            flex: 1;
+            background: none;
+            border: none;
+            outline: none;
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: var(--font-sans);
+            resize: none;
+            max-height: 120px;
+            min-height: 20px;
+            line-height: 1.5;
+        }
+
+        .input-field::placeholder {
+            color: var(--text-muted);
+        }
+
+        .send-btn {
+            background: var(--accent-dim);
+            border: none;
+            color: white;
+            cursor: pointer;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all var(--transition);
+            white-space: nowrap;
+        }
+
+        .send-btn:hover:not(:disabled) {
+            background: var(--accent);
+            color: var(--bg-primary);
+        }
+
+        .send-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .input-hint {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 6px;
+            padding: 0 4px;
+        }
+
+        .input-hint-text {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        /* ============ Command Dropdown ============ */
+        .command-dropdown {
+            position: absolute;
+            bottom: 100%;
+            left: 0;
+            right: 0;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            margin-bottom: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 -4px 12px rgba(0,0,0,0.3);
+        }
+
+        .command-dropdown.visible {
+            display: block;
+        }
+
+        .command-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background var(--transition);
+        }
+
+        .command-item:hover, .command-item.selected {
+            background: var(--bg-hover);
+        }
+
+        .command-name {
+            font-size: 13px;
+            font-weight: 600;
+            font-family: var(--font-mono);
+            color: var(--accent);
+        }
+
+        .command-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        /* ============ Actions Bar ============ */
+        .actions-bar {
+            display: flex;
+            gap: 6px;
+            padding: 8px 24px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            transition: all var(--transition);
+        }
+
+        .action-btn:hover {
+            border-color: var(--accent-dim);
+            color: var(--accent);
+            background: var(--bg-hover);
+        }
+
+        /* ============ Upload Zone ============ */
+        .upload-zone {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition);
+            margin: 8px 0;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(88, 166, 255, 0.05);
+        }
+
+        /* ============ Toast ============ */
+        .toast-container {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            animation: slideIn 0.2s ease;
+            max-width: 360px;
+            word-break: break-word;
+        }
+
+        .toast.info {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+        }
+
+        .toast.success {
+            background: rgba(63, 185, 80, 0.15);
+            border: 1px solid rgba(63, 185, 80, 0.3);
+            color: var(--success);
+        }
+
+        .toast.error {
+            background: rgba(248, 81, 73, 0.15);
+            border: 1px solid rgba(248, 81, 73, 0.3);
+            color: var(--error);
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* ============ Modal ============ */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 500;
+        }
+
+        .modal-overlay.visible {
+            display: flex;
+        }
+
+        .modal {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            max-width: 480px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .modal-input {
+            width: 100%;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 12px;
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: var(--font-sans);
+            outline: none;
+            margin-bottom: 12px;
+        }
+
+        .modal-input:focus {
+            border-color: var(--accent-dim);
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .modal-btn {
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            transition: all var(--transition);
+        }
+
+        .modal-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .modal-btn.primary {
+            background: var(--accent-dim);
+            border-color: var(--accent-dim);
+            color: white;
+        }
+
+        .modal-btn.primary:hover {
+            background: var(--accent);
+            color: var(--bg-primary);
+        }
+
+        /* ============ Thinking Timer ============ */
+        .thinking-timer {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 0;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+            opacity: 0.6;
+            filter: blur(0.3px);
+            transition: all 0.3s ease;
+        }
+
+        .thinking-timer.completed {
+            opacity: 0.4;
+            filter: none;
+        }
+
+        .thinking-timer .timer-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--accent-dim);
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        .thinking-timer.completed .timer-dot {
+            animation: none;
+            background: var(--text-muted);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.4; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.3); }
+        }
+
+        .thinking-timer .timer-label {
+            color: var(--text-muted);
+        }
+
+        .thinking-timer .timer-elapsed {
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .thinking-timer.completed .timer-elapsed {
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        .tool-cards-container {
+            transition: all 0.3s ease;
+            overflow: hidden;
+        }
+
+        .tool-cards-container.collapsed {
+            max-height: 0;
+            margin: 0 !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* ============ Empty State ============ */
+        .empty-state {
+            padding: 16px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        /* ============ Scrollbar ============ */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        /* ============ Responsive ============ */
+        @media (max-width: 768px) {
+            .sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 200; }
+            .sidebar.collapsed { margin-left: -280px; }
+            .message-user .message-bubble { max-width: 90%; }
+            .message-assistant { max-width: 95%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <span class="sidebar-title">面板</span>
+                <button class="toggle-btn" onclick="toggleSidebar()" title="收起">✕</button>
+            </div>
+            <div class="sidebar-content">
+                <!-- Stats -->
+                <div class="sidebar-section">
+                    <div class="sidebar-section-title">统计</div>
+                    <div class="stat-grid" id="statsGrid">
+                        <div class="stat-card">
+                            <div class="stat-value" id="statChunks">-</div>
+                            <div class="stat-label">总块数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="statFiles">-</div>
+                            <div class="stat-label">文件数</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Upload -->
+                <div class="sidebar-section">
+                    <div class="sidebar-section-title">上传文件</div>
+                    <div class="upload-zone" id="uploadZone">
+                        拖拽文件到此处，或点击上传<br>
+                        <span style="font-size:11px;color:var(--text-muted)">支持 .docx .pdf .md .txt</span>
+                    </div>
+                    <input type="file" id="fileInput" accept=".docx,.pdf,.md,.txt" multiple style="display:none">
+                </div>
+
+                <!-- Files -->
+                <div class="sidebar-section">
+                    <div class="sidebar-section-title">已入库文件</div>
+                    <div id="filesList">
+                        <div class="empty-state">加载中...</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main -->
+        <div class="main">
+            <!-- Header -->
+            <header class="header">
+                <button class="toggle-btn" onclick="toggleSidebar()" title="展开面板">☰</button>
+                <span class="header-title">Knowledge-RAG</span>
+                <span class="header-badge" id="modelBadge">-</span>
+                <div class="header-actions">
+                    <button class="header-btn" onclick="loadRefs()" title="查看引用来源">📖 引用</button>
+                    <button class="header-btn" onclick="clearChat()" title="清空对话">🗑 清空</button>
+                </div>
+            </header>
+
+            <!-- Chat -->
+            <div class="chat-area" id="chatArea">
+                <div class="welcome" id="welcome">
+                    <div class="welcome-icon">K</div>
+                    <div class="welcome-text">Knowledge-RAG 知识库问答系统</div>
+                    <div class="welcome-hint">输入问题开始对话，或输入 / 查看可用命令</div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="actions-bar" id="actionsBar"></div>
+
+            <!-- Input -->
+            <div class="input-area">
+                <div class="input-wrapper">
+                    <textarea class="input-field" id="inputField" rows="1" placeholder="输入问题，或输入 / 查看命令..." spellcheck="false"></textarea>
+                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">发送</button>
+                    <div class="command-dropdown" id="commandDropdown"></div>
+                </div>
+                <div class="input-hint">
+                    <span class="input-hint-text">Enter 发送 · Shift+Enter 换行 · / 查看命令</span>
+                    <span class="input-hint-text" id="statusText"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Refs Modal -->
+    <div class="modal-overlay" id="refsModal">
+        <div class="modal">
+            <div class="modal-title">📖 引用来源</div>
+            <div id="refsContent"></div>
+            <div class="modal-actions">
+                <button class="modal-btn" onclick="closeModal('refsModal')">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Upload Modal (directory ingest) -->
+    <div class="modal-overlay" id="ingestDirModal">
+        <div class="modal">
+            <div class="modal-title">📁 目录入库</div>
+            <input class="modal-input" id="ingestDirPath" placeholder="输入目录路径，如 D:\documents">
+            <input class="modal-input" id="ingestDirPattern" placeholder="文件匹配模式，默认 *.docx|*.pdf" value="*.docx|*.pdf">
+            <div class="modal-actions">
+                <button class="modal-btn" onclick="closeModal('ingestDirModal')">取消</button>
+                <button class="modal-btn primary" onclick="submitIngestDir()">开始入库</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============ Config ============
+        const API_BASE = window.location.origin;
+
+        // ============ State ============
+        let commands = [];
+        let actions = [];
+        let shortcuts = [];
+        let history = [];
+        let isStreaming = false;
+        let commandSelectedIndex = -1;
+
+        // ============ DOM ============
+        const chatArea = document.getElementById('chatArea');
+        const inputField = document.getElementById('inputField');
+        const sendBtn = document.getElementById('sendBtn');
+        const welcome = document.getElementById('welcome');
+        const commandDropdown = document.getElementById('commandDropdown');
+        const actionsBar = document.getElementById('actionsBar');
+
+        // ============ Init ============
+        async function init() {
+            await Promise.all([
+                loadCommands(),
+                loadActions(),
+                loadShortcuts(),
+                loadStats(),
+                loadFiles()
+            ]);
+            setupEventListeners();
+        }
+
+        // ============ API Calls ============
+        async function loadCommands() {
+            try {
+                const res = await fetch(`${API_BASE}/api/commands`);
+                commands = await res.json();
+            } catch (e) {
+                console.error('加载命令失败:', e);
+            }
+        }
+
+        async function loadActions() {
+            try {
+                const res = await fetch(`${API_BASE}/api/actions`);
+                actions = await res.json();
+                renderActions();
+            } catch (e) {
+                console.error('加载动作失败:', e);
+            }
+        }
+
+        async function loadShortcuts() {
+            try {
+                const res = await fetch(`${API_BASE}/api/shortcuts`);
+                shortcuts = await res.json();
+            } catch (e) {
+                console.error('加载快捷键失败:', e);
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const res = await fetch(`${API_BASE}/api/stats`);
+                const stats = await res.json();
+                document.getElementById('statChunks').textContent = stats.total_chunks || 0;
+                document.getElementById('statFiles').textContent = stats.total_files || 0;
+                document.getElementById('modelBadge').textContent = stats.embedding_provider || 'local';
+            } catch (e) {
+                console.error('加载统计失败:', e);
+            }
+        }
+
+        async function loadFiles() {
+            try {
+                const res = await fetch(`${API_BASE}/api/files`);
+                const data = await res.json();
+                renderFiles(data.files || []);
+            } catch (e) {
+                document.getElementById('filesList').innerHTML = '<div class="empty-state">加载失败</div>';
+            }
+        }
+
+        async function loadRefs() {
+            try {
+                const res = await fetch(`${API_BASE}/api/refs`);
+                const data = await res.json();
+                const refs = data.refs || [];
+                const content = document.getElementById('refsContent');
+                if (refs.length === 0) {
+                    content.innerHTML = '<div class="empty-state">暂无引用来源</div>';
+                } else {
+                    content.innerHTML = refs.map(ref => `
+                        <div class="source-ref" style="padding:6px 0;border-bottom:1px solid var(--border-light)">
+                            <span class="source-ref-icon">📄</span>
+                            <span style="flex:1;font-size:13px">${escapeHtml(ref.filename)} · 块 ${ref.chunk_index}</span>
+                            <span class="source-ref-score">${ref.score}</span>
+                        </div>
+                        <div style="font-size:12px;color:var(--text-muted);padding:4px 0 8px 20px">${escapeHtml(ref.content_preview)}...</div>
+                    `).join('');
+                }
+                showModal('refsModal');
+            } catch (e) {
+                showToast('加载引用失败', 'error');
+            }
+        }
+
+        // ============ Render ============
+        function renderActions() {
+            actionsBar.innerHTML = actions.map(a =>
+                `<button class="action-btn" onclick="executeAction('${a.id}')" title="${escapeHtml(a.description || '')}">${a.icon || '⚡'} ${escapeHtml(a.label)}</button>`
+            ).join('');
+        }
+
+        function renderFiles(files) {
+            const container = document.getElementById('filesList');
+            if (files.length === 0) {
+                container.innerHTML = '<div class="empty-state">暂无文件</div>';
+                return;
+            }
+            container.innerHTML = files.map(f => {
+                const name = f.split(/[/\\]/).pop();
+                return `<div class="file-item">
+                    <span class="file-name" title="${escapeHtml(f)}">${escapeHtml(name)}</span>
+                    <button class="file-delete" onclick="deleteFile('${escapeHtml(name)}')" title="删除">×</button>
+                </div>`;
+            }).join('');
+        }
+
+        function addMessage(role, content, extra = '') {
+            if (welcome.style.display !== 'none') {
+                welcome.style.display = 'none';
+            }
+
+            const msg = document.createElement('div');
+            msg.className = `message message-${role}`;
+
+            if (role === 'user') {
+                msg.innerHTML = `<div class="message-bubble">${escapeHtml(content)}</div>`;
+            } else {
+                msg.innerHTML = `
+                    <div class="message-label">Knowledge-RAG</div>
+                    ${extra}
+                    <div class="message-content">${renderMarkdown(content)}</div>
+                `;
+            }
+
+            chatArea.appendChild(msg);
+            scrollToBottom();
+            return msg;
+        }
+
+        function addToolCard(toolName, params, success, elapsed) {
+            const card = document.createElement('div');
+            card.className = 'tool-card';
+
+            const statusIcon = success === null ? 'pending' : (success ? 'success' : 'error');
+            const icon = success === null ? '⏳' : (success ? '✓' : '✗');
+            const elapsedText = elapsed !== null ? `${elapsed}s` : '';
+
+            const paramsStr = params ? Object.entries(params).map(([k, v]) => `${k}=${v}`).join(', ') : '';
+
+            card.innerHTML = `
+                <div class="tool-card-header" onclick="toggleToolCard(this)">
+                    <span class="tool-icon ${statusIcon}">${icon}</span>
+                    <span class="tool-name">${escapeHtml(toolName)}</span>
+                    <span class="tool-elapsed">${elapsedText}</span>
+                    <span class="tool-toggle">▶</span>
+                </div>
+                <div class="tool-card-body">
+                    ${paramsStr ? `<div class="tool-params-label">参数</div><div class="tool-params">${escapeHtml(paramsStr)}</div>` : ''}
+                </div>
+            `;
+
+            return card;
+        }
+
+        function toggleToolCard(header) {
+            const body = header.nextElementSibling;
+            const toggle = header.querySelector('.tool-toggle');
+            body.classList.toggle('expanded');
+            toggle.classList.toggle('expanded');
+        }
+
+        function addTypingIndicator() {
+            const msg = document.createElement('div');
+            msg.className = 'message message-assistant';
+            msg.id = 'typingIndicator';
+            msg.innerHTML = `
+                <div class="message-label">Knowledge-RAG</div>
+                <div class="typing">
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                </div>
+            `;
+            chatArea.appendChild(msg);
+            scrollToBottom();
+            return msg;
+        }
+
+        function removeTypingIndicator() {
+            const el = document.getElementById('typingIndicator');
+            if (el) el.remove();
+        }
+
+        // ============ Chat ============
+        function createThinkingTimer(parentEl) {
+            const timer = document.createElement('div');
+            timer.className = 'thinking-timer';
+            timer.innerHTML = `<span class="timer-dot"></span><span class="timer-label">思考中</span> <span class="timer-elapsed">0.0s</span>`;
+            parentEl.appendChild(timer);
+            const startTime = Date.now();
+            const elapsedSpan = timer.querySelector('.timer-elapsed');
+            const interval = setInterval(() => {
+                elapsedSpan.textContent = ((Date.now() - startTime) / 1000).toFixed(1) + 's';
+            }, 100);
+            return { timer, interval, startTime };
+        }
+
+        async function sendMessage() {
+            const question = inputField.value.trim();
+            if (!question || isStreaming) return;
+
+            // Hide command dropdown
+            commandDropdown.classList.remove('visible');
+
+            // Add user message
+            addMessage('user', question);
+            history.push({ role: 'user', content: question });
+
+            inputField.value = '';
+            inputField.style.height = 'auto';
+            isStreaming = true;
+            sendBtn.disabled = true;
+            document.getElementById('statusText').textContent = '思考中...';
+
+            // Add typing indicator
+            const typingEl = addTypingIndicator();
+
+            let currentContent = '';
+            let currentMsg = null;
+            let toolCardsContainer = null;
+            let thinkingTimer = null;
+            let answerStartTime = null;
+
+            try {
+                const response = await fetch(`${API_BASE}/api/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question, history: history.slice(0, -1) })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                const streamStartTime = Date.now();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+
+                    // Parse SSE events
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop(); // Keep incomplete line
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const dataStr = line.slice(6).trim();
+                        if (!dataStr) continue;
+
+                        let event;
+                        try {
+                            event = JSON.parse(dataStr);
+                        } catch (e) {
+                            continue;
+                        }
+
+                        // Remove typing indicator on first event
+                        removeTypingIndicator();
+
+                        if (event.type === 'tool_call') {
+                            // Create message container if needed
+                            if (!currentMsg) {
+                                currentMsg = addMessage('assistant', '');
+                                toolCardsContainer = document.createElement('div');
+                                toolCardsContainer.className = 'tool-cards-container';
+                                toolCardsContainer.style.marginBottom = '8px';
+                                currentMsg.querySelector('.message-content').before(toolCardsContainer);
+
+                                // Start thinking timer on first tool call
+                                if (!thinkingTimer) {
+                                    thinkingTimer = createThinkingTimer(toolCardsContainer);
+                                }
+                            }
+                            const card = addToolCard(event.tool_name, event.params, null, null);
+                            toolCardsContainer.appendChild(card);
+                            scrollToBottom();
+                        }
+                        else if (event.type === 'tool_result') {
+                            // Update the last tool card
+                            if (toolCardsContainer) {
+                                const cards = toolCardsContainer.querySelectorAll('.tool-card');
+                                const lastCard = cards[cards.length - 1];
+                                if (lastCard) {
+                                    const icon = lastCard.querySelector('.tool-icon');
+                                    const elapsed = lastCard.querySelector('.tool-elapsed');
+                                    icon.textContent = event.success ? '✓' : '✗';
+                                    icon.className = `tool-icon ${event.success ? 'success' : 'error'}`;
+                                    elapsed.textContent = event.elapsed ? `${event.elapsed}s` : '';
+
+                                    // Add result to body
+                                    const body = lastCard.querySelector('.tool-card-body');
+                                    const resultDiv = document.createElement('div');
+                                    resultDiv.innerHTML = `<div class="tool-result-label">结果</div><div class="tool-result ${event.success ? '' : 'error'}">${escapeHtml(event.content || '')}</div>`;
+                                    body.appendChild(resultDiv);
+                                }
+                            }
+                        }
+                        else if (event.type === 'answer') {
+                            // Stop thinking timer when answer starts
+                            if (thinkingTimer) {
+                                clearInterval(thinkingTimer.interval);
+                                thinkingTimer.timer.classList.add('completed');
+                                const label = thinkingTimer.timer.querySelector('.timer-label');
+                                label.textContent = '已完成';
+                            }
+                            if (!answerStartTime) answerStartTime = Date.now();
+
+                            if (!currentMsg) {
+                                currentMsg = addMessage('assistant', '');
+                            }
+                            currentContent += event.content;
+                            const contentEl = currentMsg.querySelector('.message-content');
+                            contentEl.innerHTML = renderMarkdown(currentContent);
+                            scrollToBottom();
+                        }
+                        else if (event.type === 'error') {
+                            if (thinkingTimer) {
+                                clearInterval(thinkingTimer.interval);
+                                thinkingTimer.timer.classList.add('completed');
+                            }
+                            if (!currentMsg) {
+                                currentMsg = addMessage('assistant', '');
+                            }
+                            const contentEl = currentMsg.querySelector('.message-content');
+                            contentEl.innerHTML = `<span style="color:var(--error)">错误: ${escapeHtml(event.content)}</span>`;
+                        }
+                        else if (event.type === 'done') {
+                            // Stream complete - show total elapsed and collapse tool cards
+                            const totalElapsed = ((Date.now() - streamStartTime) / 1000).toFixed(1);
+
+                            // Stop timer
+                            if (thinkingTimer) {
+                                clearInterval(thinkingTimer.interval);
+                                thinkingTimer.timer.classList.add('completed');
+                            }
+
+                            // Collapse tool cards container
+                            if (toolCardsContainer) {
+                                setTimeout(() => {
+                                    toolCardsContainer.classList.add('collapsed');
+                                }, 2000);
+                            }
+
+                            // Add elapsed time badge below the message
+                            if (currentMsg) {
+                                const contentEl = currentMsg.querySelector('.message-content');
+                                const badge = document.createElement('div');
+                                badge.style.cssText = 'font-size:11px;color:var(--text-muted);margin-top:8px;font-family:var(--font-mono);opacity:0.5;';
+                                badge.textContent = `耗时 ${totalElapsed}s`;
+                                contentEl.appendChild(badge);
+                            }
+                        }
+                    }
+                }
+
+                // Save assistant response to history
+                if (currentContent) {
+                    history.push({ role: 'assistant', content: currentContent });
+                }
+
+                document.getElementById('statusText').textContent = '';
+
+            } catch (e) {
+                removeTypingIndicator();
+                if (thinkingTimer) clearInterval(thinkingTimer.interval);
+                addMessage('assistant', '');
+                const lastMsg = chatArea.querySelector('.message:last-child .message-content');
+                if (lastMsg) {
+                    lastMsg.innerHTML = `<span style="color:var(--error)">请求失败: ${escapeHtml(e.message)}</span>`;
+                }
+                document.getElementById('statusText').textContent = '请求失败';
+            } finally {
+                isStreaming = false;
+                sendBtn.disabled = false;
+                inputField.focus();
+            }
+        }
+
+        // ============ Commands ============
+        function showCommands(filter = '') {
+            const filtered = commands.filter(c =>
+                c.name.toLowerCase().includes(filter.toLowerCase())
+            );
+            if (filtered.length === 0) {
+                commandDropdown.classList.remove('visible');
+                return;
+            }
+
+            commandDropdown.innerHTML = filtered.map((c, i) =>
+                `<div class="command-item ${i === commandSelectedIndex ? 'selected' : ''}" data-name="${escapeHtml(c.name)}" onclick="selectCommand('${escapeHtml(c.name)}')">
+                    <span class="command-name">${escapeHtml(c.name)}</span>
+                    <span class="command-desc">${escapeHtml(c.description)}</span>
+                </div>`
+            ).join('');
+            commandDropdown.classList.add('visible');
+        }
+
+        function selectCommand(name) {
+            inputField.value = name + ' ';
+            commandDropdown.classList.remove('visible');
+            commandSelectedIndex = -1;
+            inputField.focus();
+        }
+
+        // ============ Actions ============
+        async function executeAction(actionId) {
+            if (actionId === 'save') {
+                await saveLastQA();
+            } else if (actionId === 'clear') {
+                clearChat();
+            } else if (actionId === 'refs') {
+                await loadRefs();
+            } else if (actionId === 'files') {
+                toggleSidebar();
+            } else if (actionId === 'stats') {
+                await loadStats();
+                showToast('统计已刷新', 'info');
+            }
+        }
+
+        async function saveLastQA() {
+            if (history.length < 2) {
+                showToast('没有可保存的对话', 'error');
+                return;
+            }
+            const lastQ = history[history.length - 2];
+            const lastA = history[history.length - 1];
+            try {
+                const res = await fetch(`${API_BASE}/api/save`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: lastQ.content, answer: lastA.content })
+                });
+                const data = await res.json();
+                showToast(`已保存: ${data.filename} (${data.chunks} 块)`, 'success');
+                await loadFiles();
+                await loadStats();
+            } catch (e) {
+                showToast('保存失败', 'error');
+            }
+        }
+
+        // ============ File Operations ============
+        async function deleteFile(filename) {
+            if (!confirm(`确定删除 "${filename}"？`)) return;
+            try {
+                await fetch(`${API_BASE}/api/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename })
+                });
+                showToast(`已删除 ${filename}`, 'success');
+                await loadFiles();
+                await loadStats();
+            } catch (e) {
+                showToast('删除失败', 'error');
+            }
+        }
+
+        async function uploadFiles(files) {
+            for (const file of files) {
+                const formData = new FormData();
+                formData.append('file', file);
+                try {
+                    showToast(`正在上传 ${file.name}...`, 'info');
+                    const res = await fetch(`${API_BASE}/api/ingest`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await res.json();
+                    if (data.error) {
+                        showToast(`${file.name}: ${data.error}`, 'error');
+                    } else {
+                        showToast(`${file.name} 上传成功 (${data.chunks} 块, ${data.elapsed}s)`, 'success');
+                    }
+                } catch (e) {
+                    showToast(`${file.name} 上传失败`, 'error');
+                }
+            }
+            await loadFiles();
+            await loadStats();
+        }
+
+        async function submitIngestDir() {
+            const dirpath = document.getElementById('ingestDirPath').value.trim();
+            const pattern = document.getElementById('ingestDirPattern').value.trim() || '*.docx|*.pdf';
+            if (!dirpath) {
+                showToast('请输入目录路径', 'error');
+                return;
+            }
+            closeModal('ingestDirModal');
+            showToast('开始目录入库...', 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/api/ingest-directory`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dirpath, pattern })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        try {
+                            const event = JSON.parse(line.slice(6));
+                            if (event.type === 'progress' || event.type === 'parsing' || event.type === 'chunking') {
+                                showToast(event.content, 'info');
+                            } else if (event.type === 'error') {
+                                showToast(event.content, 'error');
+                            } else if (event.type === 'done') {
+                                showToast('入库完成', 'success');
+                            }
+                        } catch (e) {}
+                    }
+                }
+
+                await loadFiles();
+                await loadStats();
+            } catch (e) {
+                showToast('目录入库失败', 'error');
+            }
+        }
+
+        // ============ Chat Operations ============
+        function clearChat() {
+            history = [];
+            chatArea.innerHTML = `<div class="welcome" id="welcome">
+                <div class="welcome-icon">K</div>
+                <div class="welcome-text">Knowledge-RAG 知识库问答系统</div>
+                <div class="welcome-hint">输入问题开始对话，或输入 / 查看可用命令</div>
+            </div>`;
+            welcome.style.display = '';
+            fetch(`${API_BASE}/api/clear`, { method: 'POST' }).catch(() => {});
+        }
+
+        // ============ UI Helpers ============
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('collapsed');
+        }
+
+        function showModal(id) {
+            document.getElementById(id).classList.add('visible');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('visible');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+                toast.style.transition = '0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function scrollToBottom() {
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        // ============ Markdown Renderer ============
+        function renderMarkdown(text) {
+            if (!text) return '';
+            let html = escapeHtml(text);
+
+            // Code blocks
+            html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+            // Inline code
+            html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+            // Headers
+            html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+            html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+            html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+            // Bold
+            html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+            // Italic
+            html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+            // Links
+            html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+            // Blockquote
+            html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+            // Horizontal rule
+            html = html.replace(/^---$/gm, '<hr>');
+            // Tables
+            html = html.replace(/^\|(.+)\|$/gm, (match, content) => {
+                const cells = content.split('|').map(c => c.trim());
+                if (cells.every(c => /^[-:]+$/.test(c))) return '';
+                const tag = 'td';
+                return '<tr>' + cells.map(c => `<${tag}>${c}</${tag}>`).join('') + '</tr>';
+            });
+            html = html.replace(/(<tr>[\s\S]*?<\/tr>)+/g, '<table>$&</table>');
+            // Unordered list
+            html = html.replace(/^[-*] (.+)$/gm, '<li>$1</li>');
+            html = html.replace(/(<li>[\s\S]*?<\/li>)+/g, '<ul>$&</ul>');
+            // Ordered list
+            html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+            // Paragraphs
+            html = html.replace(/\n\n/g, '</p><p>');
+            html = '<p>' + html + '</p>';
+            // Clean up empty paragraphs
+            html = html.replace(/<p>\s*<\/p>/g, '');
+            html = html.replace(/<p>\s*(<h[1-3]>)/g, '$1');
+            html = html.replace(/(<\/h[1-3]>)\s*<\/p>/g, '$1');
+            html = html.replace(/<p>\s*(<pre>)/g, '$1');
+            html = html.replace(/(<\/pre>)\s*<\/p>/g, '$1');
+            html = html.replace(/<p>\s*(<table>)/g, '$1');
+            html = html.replace(/(<\/table>)\s*<\/p>/g, '$1');
+            html = html.replace(/<p>\s*(<ul>)/g, '$1');
+            html = html.replace(/(<\/ul>)\s*<\/p>/g, '$1');
+            html = html.replace(/<p>\s*(<blockquote>)/g, '$1');
+            html = html.replace(/(<\/blockquote>)\s*<\/p>/g, '$1');
+            html = html.replace(/<p>\s*(<hr>)/g, '$1');
+            html = html.replace(/(<hr>)\s*<\/p>/g, '$1');
+
+            return html;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ============ Event Listeners ============
+        function setupEventListeners() {
+            // Input auto-resize
+            inputField.addEventListener('input', () => {
+                inputField.style.height = 'auto';
+                inputField.style.height = Math.min(inputField.scrollHeight, 120) + 'px';
+
+                // Command suggestions
+                const val = inputField.value;
+                if (val.startsWith('/')) {
+                    showCommands(val);
+                } else {
+                    commandDropdown.classList.remove('visible');
+                    commandSelectedIndex = -1;
+                }
+            });
+
+            // Keyboard shortcuts
+            inputField.addEventListener('keydown', (e) => {
+                const dropdown = commandDropdown.classList.contains('visible');
+
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    if (dropdown && commandSelectedIndex >= 0) {
+                        e.preventDefault();
+                        const items = commandDropdown.querySelectorAll('.command-item');
+                        if (items[commandSelectedIndex]) {
+                            selectCommand(items[commandSelectedIndex].dataset.name);
+                        }
+                    } else if (!dropdown) {
+                        e.preventDefault();
+                        sendMessage();
+                    }
+                }
+                else if (e.key === 'Tab' && dropdown) {
+                    e.preventDefault();
+                    const items = commandDropdown.querySelectorAll('.command-item');
+                    if (items.length > 0) {
+                        commandSelectedIndex = (commandSelectedIndex + 1) % items.length;
+                        items.forEach((item, i) => item.classList.toggle('selected', i === commandSelectedIndex));
+                    }
+                }
+                else if (e.key === 'ArrowUp' && dropdown) {
+                    e.preventDefault();
+                    const items = commandDropdown.querySelectorAll('.command-item');
+                    commandSelectedIndex = Math.max(0, commandSelectedIndex - 1);
+                    items.forEach((item, i) => item.classList.toggle('selected', i === commandSelectedIndex));
+                }
+                else if (e.key === 'ArrowDown' && dropdown) {
+                    e.preventDefault();
+                    const items = commandDropdown.querySelectorAll('.command-item');
+                    commandSelectedIndex = Math.min(items.length - 1, commandSelectedIndex + 1);
+                    items.forEach((item, i) => item.classList.toggle('selected', i === commandSelectedIndex));
+                }
+                else if (e.key === 'Escape') {
+                    commandDropdown.classList.remove('visible');
+                    commandSelectedIndex = -1;
+                }
+            });
+
+            // Global keyboard shortcuts
+            document.addEventListener('keydown', (e) => {
+                if (e.ctrlKey && e.key === 'Enter') {
+                    e.preventDefault();
+                    sendMessage();
+                }
+                else if (e.ctrlKey && e.key === 'l') {
+                    e.preventDefault();
+                    clearChat();
+                }
+                else if (e.ctrlKey && e.key === 's') {
+                    e.preventDefault();
+                    saveLastQA();
+                }
+                else if (e.ctrlKey && e.key === 'r') {
+                    e.preventDefault();
+                    loadRefs();
+                }
+            });
+
+            // Click outside to close dropdown
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.input-wrapper')) {
+                    commandDropdown.classList.remove('visible');
+                    commandSelectedIndex = -1;
+                }
+            });
+
+            // File upload
+            const uploadZone = document.getElementById('uploadZone');
+            const fileInput = document.getElementById('fileInput');
+
+            uploadZone.addEventListener('click', () => fileInput.click());
+            uploadZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadZone.classList.add('dragover');
+            });
+            uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+            uploadZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadZone.classList.remove('dragover');
+                uploadFiles(e.dataTransfer.files);
+            });
+            fileInput.addEventListener('change', (e) => uploadFiles(e.target.files));
+
+            // Modal close on overlay click
+            document.querySelectorAll('.modal-overlay').forEach(overlay => {
+                overlay.addEventListener('click', (e) => {
+                    if (e.target === overlay) overlay.classList.remove('visible');
+                });
+            });
+        }
+
+        // ============ Start ============
+        init();
+    </script>
+</body>
+</html>

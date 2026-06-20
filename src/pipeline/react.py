@@ -169,6 +169,8 @@ class ReActEngine:
 
                 # 如果没有工具调用，这就是最终 Answer
                 if not tool_calls:
+                    if full_content:
+                        yield ReActEvent(type=ReActEventType.ANSWER, content=full_content)
                     yield ReActEvent(type=ReActEventType.DONE)
                     return
 

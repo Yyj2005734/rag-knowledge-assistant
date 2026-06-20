@@ -1,9 +1,12 @@
 """FastAPI 应用入口"""
 
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from src.config.loader import ConfigLoader
 
@@ -42,15 +45,25 @@ from src.api.routes import router
 app.include_router(router)
 
 
+STATIC_DIR = Path(__file__).parent / "static"
+
+
 @app.get("/", include_in_schema=False)
 async def root():
-    """根路径 - API 信息"""
+    """根路径 - 返回前端页面"""
+    index = STATIC_DIR / "index.html"
+    if index.exists():
+        return FileResponse(index, media_type="text/html")
     return {
         "name": "Knowledge-RAG API",
         "version": "1.0.0",
         "docs": "/docs",
-        "message": "请访问 /docs 查看 API 文档",
+        "message": "前端文件未部署，请访问 /docs 查看 API 文档",
     }
+
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/health")

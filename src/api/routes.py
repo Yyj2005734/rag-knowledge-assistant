@@ -1,5 +1,6 @@
 """API 路由定义"""
 
+import json
 import os
 import time
 from datetime import datetime
@@ -154,7 +155,7 @@ async def chat(request: ChatRequest):
             question=request.question,
             history=history,
         ):
-            yield {"data": event.to_dict()}
+            yield {"data": json.dumps(event.to_dict(), ensure_ascii=False)}
 
     return EventSourceResponse(event_generator())
 
@@ -204,8 +205,8 @@ async def ingest_directory(request: IngestDirectoryRequest):
     if not os.path.isdir(request.dirpath):
 
         async def error_gen():
-            yield {"data": SSEEvent(type="error", content=f"目录不存在: {request.dirpath}").to_dict()}
-            yield {"data": SSEEvent(type="done").to_dict()}
+            yield {"data": json.dumps(SSEEvent(type="error", content=f"目录不存在: {request.dirpath}").to_dict(), ensure_ascii=False)}
+            yield {"data": json.dumps(SSEEvent(type="done").to_dict())}
 
         return EventSourceResponse(error_gen())
 
@@ -214,7 +215,7 @@ async def ingest_directory(request: IngestDirectoryRequest):
         manifest = _get_manifest()
 
         try:
-            yield {"data": SSEEvent(type="parsing", content=f"开始解析目录: {request.dirpath}").to_dict()}
+            yield {"data": json.dumps(SSEEvent(type="parsing", content=f"开始解析目录: {request.dirpath}").to_dict(), ensure_ascii=False)}
 
             # 获取目录中的文件
             extensions = request.pattern.split("|")
@@ -223,23 +224,23 @@ async def ingest_directory(request: IngestDirectoryRequest):
             files = [f for f in os.listdir(request.dirpath) if any(f.endswith(ext) for ext in extensions)]
 
             if not files:
-                yield {"data": SSEEvent(type="error", content="目录中没有匹配的文件").to_dict()}
-                yield {"data": SSEEvent(type="done").to_dict()}
+                yield {"data": json.dumps(SSEEvent(type="error", content="目录中没有匹配的文件").to_dict(), ensure_ascii=False)}
+                yield {"data": json.dumps(SSEEvent(type="done").to_dict())}
                 return
 
-            yield {"data": SSEEvent(type="parsing", content=f"找到 {len(files)} 个文件").to_dict()}
-            yield {"data": SSEEvent(type="chunking", content="开始分块和向量化...").to_dict()}
+            yield {"data": json.dumps(SSEEvent(type="parsing", content=f"找到 {len(files)} 个文件").to_dict(), ensure_ascii=False)}
+            yield {"data": json.dumps(SSEEvent(type="chunking", content="开始分块和向量化...").to_dict(), ensure_ascii=False)}
 
             start_time = time.time()
             result = store_manager.ingest_directory(request.dirpath, request.pattern, manifest)
             elapsed = round(time.time() - start_time, 1)
 
-            yield {"data": SSEEvent(type="progress", content=f"成功: {result['success']}, 失败: {result['failed']}, 跳过: {result['skipped']}").to_dict()}
-            yield {"data": SSEEvent(type="progress", content=f"总块数: {result['total_chunks']}, 耗时: {elapsed}s").to_dict()}
-            yield {"data": SSEEvent(type="done", content=f"入库完成").to_dict()}
+            yield {"data": json.dumps(SSEEvent(type="progress", content=f"成功: {result['success']}, 失败: {result['failed']}, 跳过: {result['skipped']}").to_dict(), ensure_ascii=False)}
+            yield {"data": json.dumps(SSEEvent(type="progress", content=f"总块数: {result['total_chunks']}, 耗时: {elapsed}s").to_dict(), ensure_ascii=False)}
+            yield {"data": json.dumps(SSEEvent(type="done", content=f"入库完成").to_dict(), ensure_ascii=False)}
 
         except Exception as e:
-            yield {"data": SSEEvent(type="error", content=str(e)).to_dict()}
+            yield {"data": json.dumps(SSEEvent(type="error", content=str(e)).to_dict(), ensure_ascii=False)}
 
     return EventSourceResponse(event_generator())
 
