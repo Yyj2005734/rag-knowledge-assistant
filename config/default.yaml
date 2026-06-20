@@ -108,4 +108,4 @@ api:
   port: 8000
   # CORS 允许的来源
   cors_origins:
-    - "http://localhost:*"
+    - "*"

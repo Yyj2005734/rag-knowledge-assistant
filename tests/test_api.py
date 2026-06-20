@@ -112,92 +112,97 @@ class TestSSEEvent:
         assert dict_result["content"] == "让我分析一下这个问题"
 
 
+class TestReActEvent:
+    """测试 ReActEvent 模型"""
+
+    def test_react_event_thought(self):
+        """测试 thought 事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(type=ReActEventType.THOUGHT, content="思考内容")
+        assert event.type == ReActEventType.THOUGHT
+        assert event.content == "思考内容"
+
+    def test_react_event_tool_call(self):
+        """测试 tool_call 事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(
+            type=ReActEventType.TOOL_CALL,
+            tool_name="web_search",
+            tool_params={"query": "测试"},
+        )
+        assert event.type == ReActEventType.TOOL_CALL
+        assert event.tool_name == "web_search"
+        assert event.tool_params == {"query": "测试"}
+
+    def test_react_event_tool_result_success(self):
+        """测试 tool_result 成功事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(
+            type=ReActEventType.TOOL_RESULT,
+            tool_name="web_search",
+            tool_success=True,
+            tool_elapsed=1.5,
+            content="搜索结果",
+        )
+        assert event.type == ReActEventType.TOOL_RESULT
+        assert event.tool_success is True
+        assert event.tool_elapsed == 1.5
+
+    def test_react_event_tool_result_error(self):
+        """测试 tool_result 失败事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(
+            type=ReActEventType.TOOL_RESULT,
+            tool_name="web_search",
+            tool_success=False,
+            tool_elapsed=0.5,
+            content="API 错误",
+        )
+        assert event.type == ReActEventType.TOOL_RESULT
+        assert event.tool_success is False
+        assert event.content == "API 错误"
+
+    def test_react_event_answer(self):
+        """测试 answer 事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(type=ReActEventType.ANSWER, content="最终答案")
+        assert event.type == ReActEventType.ANSWER
+        assert event.content == "最终答案"
+
+    def test_react_event_error(self):
+        """测试 error 事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(type=ReActEventType.ERROR, content="执行错误")
+        assert event.type == ReActEventType.ERROR
+        assert event.content == "执行错误"
+
+    def test_react_event_done(self):
+        """测试 done 事件"""
+        from src.pipeline.react import ReActEvent, ReActEventType
+
+        event = ReActEvent(type=ReActEventType.DONE)
+        assert event.type == ReActEventType.DONE
+
+
 class TestEngineAdapter:
     """测试 EngineAdapter"""
 
-    def test_parse_params_empty(self):
-        """测试空参数解析"""
+    def test_adapter_init(self):
+        """测试适配器初始化"""
         from src.api.engine_adapter import EngineAdapter
 
-        adapter = EngineAdapter.__new__(EngineAdapter)
-        assert adapter._parse_params("") == {}
+        # 创建一个模拟的 ReActEngine
+        class MockEngine:
+            pass
 
-    def test_parse_params_simple(self):
-        """测试简单参数解析"""
-        from src.api.engine_adapter import EngineAdapter
-
-        adapter = EngineAdapter.__new__(EngineAdapter)
-        params = adapter._parse_params("query='问题', top_k=5")
-        assert params["query"] == "问题"
-        assert params["top_k"] == 5
-
-    def test_parse_params_double_quotes(self):
-        """测试双引号参数解析"""
-        from src.api.engine_adapter import EngineAdapter
-
-        adapter = EngineAdapter.__new__(EngineAdapter)
-        params = adapter._parse_params('query="测试问题"')
-        assert params["query"] == "测试问题"
-
-    def test_parse_params_float(self):
-        """测试浮点数参数解析"""
-        from src.api.engine_adapter import EngineAdapter
-
-        adapter = EngineAdapter.__new__(EngineAdapter)
-        params = adapter._parse_params("threshold=0.7")
-        assert params["threshold"] == 0.7
-
-    def test_parse_params_bool(self):
-        """测试布尔值参数解析"""
-        from src.api.engine_adapter import EngineAdapter
-
-        adapter = EngineAdapter.__new__(EngineAdapter)
-        params = adapter._parse_params("enabled=true")
-        assert params["enabled"] is True
-
-    def test_pattern_tool_call(self):
-        """测试工具调用模式匹配"""
-        from src.api.engine_adapter import TOOL_CALL_PATTERN
-
-        # 标准格式
-        match = TOOL_CALL_PATTERN.match("⚙ web_search(query='问题')")
-        assert match is not None
-        assert match.group(1) == "web_search"
-        assert match.group(2) == "query='问题'"
-
-        # 多参数
-        match = TOOL_CALL_PATTERN.match("⚙ knowledge_query(question='问题', top_k=5)")
-        assert match is not None
-        assert match.group(1) == "knowledge_query"
-
-    def test_pattern_tool_result_success(self):
-        """测试工具成功结果模式匹配"""
-        from src.api.engine_adapter import TOOL_RESULT_SUCCESS_PATTERN
-
-        match = TOOL_RESULT_SUCCESS_PATTERN.match("✓ web_search  1.5s")
-        assert match is not None
-        assert match.group(1) == "web_search"
-        assert match.group(2) == "1.5"
-
-        # 不带小数
-        match = TOOL_RESULT_SUCCESS_PATTERN.match("✓ knowledge_query  2s")
-        assert match is not None
-        assert match.group(2) == "2"
-
-    def test_pattern_tool_result_error(self):
-        """测试工具失败结果模式匹配"""
-        from src.api.engine_adapter import TOOL_RESULT_ERROR_PATTERN
-
-        match = TOOL_RESULT_ERROR_PATTERN.match("✗ web_search  0.5s  API 错误")
-        assert match is not None
-        assert match.group(1) == "web_search"
-        assert match.group(2) == "0.5"
-        assert match.group(3) == "API 错误"
-
-        # 错误信息包含空格
-        match = TOOL_RESULT_ERROR_PATTERN.match("✗ knowledge_query  1.2s  Connection timeout")
-        assert match is not None
-        assert match.group(3) == "Connection timeout"
+        adapter = EngineAdapter(MockEngine())
+        assert adapter.engine is not None
 
 
 class TestApp:
@@ -493,12 +498,47 @@ class TestResponseModels:
         assert response.deleted == 5
 
 
+class TestFileValidation:
+    """测试文件类型校验"""
+
+    def test_allowed_extensions(self):
+        """测试允许的文件扩展名"""
+        from src.api.routes import ALLOWED_EXTENSIONS
+
+        assert ".docx" in ALLOWED_EXTENSIONS
+        assert ".pdf" in ALLOWED_EXTENSIONS
+        assert ".md" in ALLOWED_EXTENSIONS
+        assert ".txt" in ALLOWED_EXTENSIONS
+        assert ".exe" not in ALLOWED_EXTENSIONS
+
+
+class TestSingletonManagement:
+    """测试单例管理"""
+
+    def test_get_store_manager_singleton(self):
+        """测试 StoreManager 单例"""
+        from src.api.routes import _get_store_manager
+
+        manager1 = _get_store_manager()
+        manager2 = _get_store_manager()
+        assert manager1 is manager2
+
+    def test_get_manifest_singleton(self):
+        """测试 ManifestManager 单例"""
+        from src.api.routes import _get_manifest
+
+        manifest1 = _get_manifest()
+        manifest2 = _get_manifest()
+        assert manifest1 is manifest2
+
+
 def test_all_imports():
     """测试所有 API 模块可导入"""
     from src.api import app
     from src.api.app import app as fastapi_app
     from src.api.models import SSEEvent
     from src.api.engine_adapter import EngineAdapter
+    from src.pipeline.react import ReActEvent, ReActEventType
     from src.api.routes import (
         router,
         ChatRequest,
@@ -507,6 +547,7 @@ def test_all_imports():
         DeleteRequest,
         IngestResponse,
         DeleteResponse,
+        ALLOWED_EXTENSIONS,
     )
 
     print("[PASS] test_all_imports")

@@ -3,6 +3,8 @@
 import json
 import logging
 import time
+from dataclasses import dataclass, field
+from enum import Enum
 from typing import Generator
 
 from src.generator.llm import ChatMessage, LLMGenerator
@@ -13,6 +15,29 @@ from src.tools.registry import ToolRegistry
 from src.vectorstore.base import SearchResult
 
 logger = logging.getLogger(__name__)
+
+
+class ReActEventType(Enum):
+    """ReAct 事件类型"""
+
+    THOUGHT = "thought"
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+    ANSWER = "answer"
+    ERROR = "error"
+    DONE = "done"
+
+
+@dataclass
+class ReActEvent:
+    """ReAct 事件数据类"""
+
+    type: ReActEventType
+    content: str = ""
+    tool_name: str | None = None
+    tool_params: dict | None = None
+    tool_success: bool | None = None
+    tool_elapsed: float | None = None
 
 
 class ReActEngine:
@@ -49,7 +74,7 @@ class ReActEngine:
         self,
         question: str,
         history: list[ChatMessage] | None = None,
-    ) -> Generator[str, None, None]:
+    ) -> Generator[ReActEvent, None, None]:
         """
         执行 ReAct 推理
 
@@ -58,7 +83,7 @@ class ReActEngine:
             history: 对话历史
 
         Yields:
-            流式文本片段
+            ReActEvent 结构化事件
         """
         # 1. 本地知识库检索
         contexts = self.pipeline.store_manager.query(question, top_k=5)
@@ -71,7 +96,9 @@ class ReActEngine:
             messages = PromptBuilder.build(question, contexts)
             if history:
                 messages = messages[:1] + history + messages[1:]
-            yield from self.generator.generate(messages, stream=True)
+            for chunk in self.generator.generate(messages, stream=True):
+                yield ReActEvent(type=ReActEventType.ANSWER, content=chunk)
+            yield ReActEvent(type=ReActEventType.DONE)
             return
 
         # 3. ReAct 循环
@@ -118,7 +145,7 @@ class ReActEngine:
                         # 收集文本内容（Thought）
                         if delta.content:
                             full_content += delta.content
-                            yield delta.content
+                            yield ReActEvent(type=ReActEventType.THOUGHT, content=delta.content)
 
                         # 收集工具调用
                         if delta.tool_calls:
@@ -142,6 +169,7 @@ class ReActEngine:
 
                 # 如果没有工具调用，这就是最终 Answer
                 if not tool_calls:
+                    yield ReActEvent(type=ReActEventType.DONE)
                     return
 
                 # 处理工具调用
@@ -176,11 +204,12 @@ class ReActEngine:
                     except json.JSONDecodeError:
                         arguments = {}
 
-                    # 显示工具调用
-                    params_str = ", ".join(
-                        f"{k}={v}" for k, v in arguments.items()
+                    # 发送工具调用事件
+                    yield ReActEvent(
+                        type=ReActEventType.TOOL_CALL,
+                        tool_name=tool_name,
+                        tool_params=arguments,
                     )
-                    yield f"\n⚙ {tool_name}({params_str})\n"
 
                     # 执行工具
                     tool = self.tool_registry.get(tool_name)
@@ -189,18 +218,27 @@ class ReActEngine:
                         result = tool.execute(**arguments)
                         elapsed = round(time.time() - start_time, 1)
 
-                        if not result.error:
-                            yield f"✓ {tool_name}  {elapsed}s\n"
-                        else:
-                            yield f"✗ {tool_name}  {elapsed}s  {result.error}\n"
+                        # 发送工具结果事件
+                        yield ReActEvent(
+                            type=ReActEventType.TOOL_RESULT,
+                            tool_name=tool_name,
+                            tool_success=not result.error,
+                            tool_elapsed=elapsed,
+                            content=result.output if not result.error else str(result.error),
+                        )
 
                         # 添加工具结果
                         tool_content = (
                             result.output if not result.error else f"工具执行失败: {result.error}"
                         )
                     else:
+                        yield ReActEvent(
+                            type=ReActEventType.TOOL_RESULT,
+                            tool_name=tool_name,
+                            tool_success=False,
+                            content="工具不存在",
+                        )
                         tool_content = f"工具不存在: {tool_name}"
-                        yield f"✗ {tool_name}  工具不存在\n"
 
                     api_messages.append(
                         {
@@ -211,11 +249,10 @@ class ReActEngine:
                     )
 
             except Exception as e:
-                yield f"\nLLM 调用失败: {e}\n"
+                yield ReActEvent(type=ReActEventType.ERROR, content=str(e))
                 return
 
         # 4. 达到最大轮数，强制回答
-        yield "\n"
         api_messages.append(
             {
                 "role": "user",
@@ -234,6 +271,8 @@ class ReActEngine:
             for chunk in response:
                 if chunk.choices and chunk.choices[0].delta:
                     if chunk.choices[0].delta.content:
-                        yield chunk.choices[0].delta.content
+                        yield ReActEvent(type=ReActEventType.ANSWER, content=chunk.choices[0].delta.content)
         except Exception as e:
-            yield f"\nLLM 调用失败: {e}\n"
+            yield ReActEvent(type=ReActEventType.ERROR, content=str(e))
+
+        yield ReActEvent(type=ReActEventType.DONE)

@@ -217,8 +217,24 @@ def cmd_ask(args: argparse.Namespace) -> None:
     console.print(f"[bold]问题：{args.question}[/bold]\n")
 
     # 使用 ReAct 引擎流式生成回答
-    for chunk in react_engine.run(args.question):
-        console.print(chunk, end="")
+    from src.pipeline.react import ReActEvent, ReActEventType
+
+    for event in react_engine.run(args.question):
+        if isinstance(event, ReActEvent):
+            if event.type == ReActEventType.TOOL_CALL:
+                params_str = ", ".join(
+                    f"{k}={v}" for k, v in (event.tool_params or {}).items()
+                )
+                console.print(f"\n[dim]⚙ {event.tool_name}({params_str})[/dim]")
+            elif event.type == ReActEventType.TOOL_RESULT:
+                icon = "✓" if event.tool_success else "✗"
+                console.print(f"[dim]{icon} {event.tool_name} {event.tool_elapsed}s[/dim]")
+            elif event.type == ReActEventType.ANSWER:
+                console.print(event.content, end="")
+            elif event.type == ReActEventType.DONE:
+                break
+        else:
+            console.print(event, end="")
     console.print()
 
 
@@ -278,16 +294,11 @@ def cmd_delete(args: argparse.Namespace) -> None:
     deleted = store_manager.delete_file(matched_file)
     console.print(f"[green]已删除向量数据：{deleted} 条记录[/green]")
 
-    # 删除 manifest 条目（尝试多种路径格式）
-    removed = manifest.remove(matched_file)
-    # 尝试相对路径
-    rel_path = os.path.relpath(matched_file, ".")
-    manifest.remove(rel_path)
-    # 尝试 basename 匹配
+    # 统一用 basename 匹配删除 manifest 条目
+    target_name = os.path.basename(matched_file)
     for key in list(manifest.list_all().keys()):
-        if os.path.basename(key) == filename:
+        if os.path.basename(key) == target_name:
             manifest.remove(key)
-            removed = True
 
     console.print(f"[green]已删除 manifest 条目[/green]")
 

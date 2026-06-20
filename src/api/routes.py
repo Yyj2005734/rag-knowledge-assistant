@@ -22,10 +22,31 @@ from src.tools.registry import ToolRegistry
 
 router = APIRouter(prefix="/api")
 
+# 允许的文件扩展名
+ALLOWED_EXTENSIONS = {".docx", ".pdf", ".md", ".txt"}
 
-# ============ 引擎单例 ============
+
+# ============ 单例管理 ============
 
 _engine_adapter: EngineAdapter | None = None
+_store_manager: StoreManager | None = None
+_manifest: ManifestManager | None = None
+
+
+def _get_store_manager() -> StoreManager:
+    """获取 StoreManager 单例"""
+    global _store_manager
+    if _store_manager is None:
+        _store_manager = StoreManager()
+    return _store_manager
+
+
+def _get_manifest() -> ManifestManager:
+    """获取 ManifestManager 单例"""
+    global _manifest
+    if _manifest is None:
+        _manifest = ManifestManager()
+    return _manifest
 
 
 def _get_engine() -> EngineAdapter:
@@ -34,8 +55,12 @@ def _get_engine() -> EngineAdapter:
     if _engine_adapter is not None:
         return _engine_adapter
 
-    config_loader = ConfigLoader()
-    store_manager = StoreManager()
+    try:
+        config_loader = ConfigLoader()
+    except Exception as e:
+        raise RuntimeError(f"配置加载失败，请检查 config/default.yaml: {e}")
+
+    store_manager = _get_store_manager()
     llm_generator = LLMGenerator(config_loader.get_llm_config())
 
     pipeline = RAGPipeline(store_manager=store_manager, generator=llm_generator)
@@ -140,6 +165,11 @@ async def chat(request: ChatRequest):
 @router.post("/ingest")
 async def ingest_file(file: UploadFile = File(...)):
     """文件入库端点，接收 multipart/form-data 文件上传"""
+    # 校验文件类型
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        return {"error": f"不支持的文件类型: {ext}，支持: {', '.join(ALLOWED_EXTENSIONS)}"}
+
     start_time = time.time()
 
     # 保存上传的文件到临时目录
@@ -152,8 +182,8 @@ async def ingest_file(file: UploadFile = File(...)):
         f.write(content)
 
     # 入库
-    store_manager = StoreManager()
-    manifest = ManifestManager()
+    store_manager = _get_store_manager()
+    manifest = _get_manifest()
     result = store_manager.ingest_if_changed(str(temp_path), manifest)
 
     elapsed = round(time.time() - start_time, 1)
@@ -172,11 +202,16 @@ async def ingest_file(file: UploadFile = File(...)):
 async def ingest_directory(request: IngestDirectoryRequest):
     """目录入库端点，返回 SSE 流式进度"""
     if not os.path.isdir(request.dirpath):
-        return SSEEvent(type="error", content=f"目录不存在: {request.dirpath}")
+
+        async def error_gen():
+            yield {"data": SSEEvent(type="error", content=f"目录不存在: {request.dirpath}").to_dict()}
+            yield {"data": SSEEvent(type="done").to_dict()}
+
+        return EventSourceResponse(error_gen())
 
     def event_generator():
-        store_manager = StoreManager()
-        manifest = ManifestManager()
+        store_manager = _get_store_manager()
+        manifest = _get_manifest()
 
         try:
             yield {"data": SSEEvent(type="parsing", content=f"开始解析目录: {request.dirpath}").to_dict()}
@@ -233,8 +268,8 @@ async def save_qa(request: SaveQARequest):
         f.write(content)
 
     # 入库
-    store_manager = StoreManager()
-    manifest = ManifestManager()
+    store_manager = _get_store_manager()
+    manifest = _get_manifest()
     result = store_manager.ingest_if_changed(str(filepath), manifest)
 
     elapsed = round(time.time() - start_time, 1)
@@ -252,8 +287,8 @@ async def save_qa(request: SaveQARequest):
 @router.post("/delete")
 async def delete_file(request: DeleteRequest):
     """删除文件端点"""
-    store_manager = StoreManager()
-    manifest = ManifestManager()
+    store_manager = _get_store_manager()
+    manifest = _get_manifest()
 
     # 尝试匹配文件路径
     files = store_manager.list_files()
@@ -269,12 +304,10 @@ async def delete_file(request: DeleteRequest):
     # 删除向量数据
     deleted = store_manager.delete_file(matched_file)
 
-    # 删除 manifest 条目
-    manifest.remove(matched_file)
-    rel_path = os.path.relpath(matched_file, ".")
-    manifest.remove(rel_path)
+    # 统一用 basename 匹配删除 manifest 条目
+    target_name = os.path.basename(matched_file)
     for key in list(manifest.list_all().keys()):
-        if os.path.basename(key) == request.filename:
+        if os.path.basename(key) == target_name:
             manifest.remove(key)
 
     return DeleteResponse(deleted=deleted)
@@ -371,7 +404,7 @@ async def get_actions():
 @router.get("/stats")
 async def get_stats():
     """获取统计信息"""
-    store_manager = StoreManager()
+    store_manager = _get_store_manager()
     stats = store_manager.stats()
 
     return {
@@ -388,7 +421,7 @@ async def get_stats():
 @router.get("/files")
 async def get_files():
     """获取已入库文件列表"""
-    store_manager = StoreManager()
+    store_manager = _get_store_manager()
     files = store_manager.list_files()
 
     return {"files": files}

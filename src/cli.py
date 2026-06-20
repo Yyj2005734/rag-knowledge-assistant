@@ -11,6 +11,7 @@ from src.context import SharedContext
 from src.generator.llm import ChatMessage, LLMGenerator
 from src.manager.store_manager import StoreManager
 from src.pipeline.rag import RAGPipeline, SourceRef
+from src.pipeline.react import ReActEngine, ReActEvent, ReActEventType
 from src.prompt.builder import PromptBuilder
 
 
@@ -19,7 +20,7 @@ class REPL:
 
     def __init__(
         self,
-        pipeline: RAGPipeline,
+        pipeline: RAGPipeline | ReActEngine,
         store_manager: StoreManager,
         tool_registry: "ToolRegistry",
         chat_config: ChatConfig = None,
@@ -194,7 +195,6 @@ class REPL:
 
     def _ask(self, question: str) -> None:
         """处理用户问题"""
-        import sys
         self._turn_count += 1
         start_time = time.time()
 
@@ -207,26 +207,66 @@ class REPL:
 
             # 用 spinner 覆盖「检索 + LLM 首 token」全过程
             with self.console.status("[dim]思考中...[/dim]", spinner="dots") as status:
-                try:
-                    first_chunk = next(gen)
-                except StopIteration:
-                    first_chunk = None
+                # 等待第一个 ANSWER 事件
+                first_answer = None
+                for event in gen:
+                    if isinstance(event, ReActEvent):
+                        if event.type == ReActEventType.TOOL_CALL:
+                            status.stop()
+                            params_str = ", ".join(
+                                f"{k}={v}" for k, v in (event.tool_params or {}).items()
+                            )
+                            self.console.print(f"\n[dim]⚙ {event.tool_name}({params_str})[/dim]")
+                        elif event.type == ReActEventType.TOOL_RESULT:
+                            icon = "✓" if event.tool_success else "✗"
+                            self.console.print(
+                                f"[dim]{icon} {event.tool_name} {event.tool_elapsed}s[/dim]"
+                            )
+                        elif event.type == ReActEventType.ANSWER:
+                            first_answer = event.content
+                            break
+                        elif event.type == ReActEventType.THOUGHT:
+                            pass  # 默认不显示思考过程
+                        elif event.type == ReActEventType.DONE:
+                            break
+                    else:
+                        # 兼容旧格式（纯字符串）
+                        first_answer = str(event)
+                        break
 
-                # spinner 停止的瞬间就是第一个 token 打印的瞬间
                 status.stop()
 
             # 流式打印
             answer_parts: list[str] = []
-            if first_chunk is not None:
-                self.console.print(first_chunk, end="")
+            if first_answer is not None:
+                self.console.print(first_answer, end="")
                 sys.stdout.flush()
-                answer_parts.append(first_chunk)
+                answer_parts.append(first_answer)
 
-            # 打印剩余 chunks
-            for chunk in gen:
-                self.console.print(chunk, end="")
-                sys.stdout.flush()
-                answer_parts.append(chunk)
+            # 打印剩余事件
+            for event in gen:
+                if isinstance(event, ReActEvent):
+                    if event.type == ReActEventType.TOOL_CALL:
+                        params_str = ", ".join(
+                            f"{k}={v}" for k, v in (event.tool_params or {}).items()
+                        )
+                        self.console.print(f"\n[dim]⚙ {event.tool_name}({params_str})[/dim]")
+                    elif event.type == ReActEventType.TOOL_RESULT:
+                        icon = "✓" if event.tool_success else "✗"
+                        self.console.print(
+                            f"[dim]{icon} {event.tool_name} {event.tool_elapsed}s[/dim]"
+                        )
+                    elif event.type == ReActEventType.ANSWER:
+                        self.console.print(event.content, end="")
+                        sys.stdout.flush()
+                        answer_parts.append(event.content)
+                    elif event.type == ReActEventType.DONE:
+                        break
+                else:
+                    # 兼容旧格式
+                    self.console.print(event, end="")
+                    sys.stdout.flush()
+                    answer_parts.append(str(event))
 
             answer = "".join(answer_parts)
 
