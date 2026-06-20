@@ -1,6 +1,5 @@
 # Python
 __pycache__/
-.pytest_cache/
 *.pyc
 *.pyo
 *.pyd
@@ -19,7 +18,7 @@ venv/
 *.swp
 *.swo
 
-# Claude Code
+# Claude
 .claude/
 
 # 项目临时文件
@@ -32,16 +31,9 @@ models/
 
 # 文档和示例
 documents/
-docx/
 
-# 开发/提示词文件
-*.md
-!README.md
+# 提示词/开发文件
 fix_*.md
-
-# 环境变量
-.env
-.env.local
 
 # 配置文件（包含敏感信息）
 config/default.yaml
@@ -53,5 +45,5 @@ config/default.yaml
 .DS_Store
 Thumbs.db
 
-# pip 错误文件（=X.X.X 格式）
+# pip 错误文件
 =*
